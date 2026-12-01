@@ -49,13 +49,16 @@ Copy-Item -LiteralPath (Join-Path $pluginSource 'plugin.json') -Destination $reg
 Write-Host 'Registered local Gemini Guarder plugin.'
 $stop = Join-Path $root 'stop'
 $status = Join-Path $root 'status.json'
-foreach ($file in @($stop, $status)) {
+$recoveryRequest = Join-Path $root 'recover-current'
+foreach ($file in @($stop, $status, $recoveryRequest)) {
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
 }
-if (-not (Get-Process Antigravity -ErrorAction SilentlyContinue)) { Start-Process -FilePath $exe -WindowStyle Normal }
+if (-not (Get-Process Antigravity -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath $exe -WindowStyle Normal -ArgumentList @('--remote-debugging-address=127.0.0.1','--remote-debugging-port=0')
+}
 $startup = Join-Path $PSScriptRoot 'daemon-startup.ps1'
 & $startup -Action register
-if ($RecoverCurrentWindow) { Set-Content -LiteralPath (Join-Path $root 'recover-current') -Value '1' }
+if ($RecoverCurrentWindow) { Set-Content -LiteralPath $recoveryRequest -Value '1' }
 & $startup -Action start
 for ($i = 0; $i -lt 40; $i++) {
     if (Test-Path -LiteralPath $status) {

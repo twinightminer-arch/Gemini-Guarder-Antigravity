@@ -304,9 +304,10 @@ async function detach() {
 if(cleanup){await detach();await hostDock(null);process.exit(0);}
 await mkdir(stateRoot,{recursive:true});
 let lastAttached;
-let nextRecovery=0;
 let recovery;
+let nextRecovery = 0;
 const recoveryScript=fileURLToPath(new URL('./recover-host.ps1',import.meta.url));
+const recoveryRequest=join(stateRoot,'recover-current');
 async function publishAttachment(attached){
   if(lastAttached===attached)return;
   await writeFile(readyPath,JSON.stringify({attached,pid:process.pid,updatedAt:new Date().toISOString()}));
@@ -317,12 +318,11 @@ for(;;){
   if(!runOnce&&await exists(stopPath)) break;
   let available=[];
   try{available=await targets();}catch(error){if(runOnce)throw error;}
-  if(!runOnce&&!available.length&&!recovery&&Date.now()>=nextRecovery){
-    nextRecovery=Date.now()+8000;
-    const request=join(stateRoot,'recover-current');
-    const current=await exists(request);
-    if(current)await unlink(request).catch(()=>{});
-    recovery=runFile('powershell.exe',['-NoProfile','-File',recoveryScript,...(current?['-CurrentWindow']:[])],{windowsHide:true,timeout:20000})
+  const requestedRecovery = !runOnce && await exists(recoveryRequest);
+  if(!runOnce&&!recovery&&(requestedRecovery||(!available.length&&Date.now()>=nextRecovery))){
+    if(requestedRecovery)await unlink(recoveryRequest);
+    nextRecovery=Date.now()+15000;
+    if(!available.length)recovery=runFile('powershell.exe',['-NoProfile','-File',recoveryScript,...(requestedRecovery?['-CurrentWindow']:[])],{windowsHide:true,timeout:20000})
       .then(({stdout})=>{if(stdout.trim())console.log(stdout.trim());})
       .catch(error=>console.error('Antigravity recovery:',error.message.split('\n')[0]))
       .finally(()=>{recovery=undefined;});

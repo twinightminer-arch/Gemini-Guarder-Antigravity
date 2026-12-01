@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import vm from 'node:vm';
+import {VocabularyStore} from './store.mjs';
+const source=readFileSync('renderer.js','utf8');
+const action=source.slice(source.indexOf('  async function selectionChatAction'),source.indexOf('  for(const [key,action]',source.indexOf('  async function selectionChatAction')));
+let copied,clicked=0;
+const control={getClientRects:()=>[1],closest:()=>false,matches:()=>false,getAttribute:()=> 'Quote',click:()=>clicked++};
+const ctx=vm.createContext({window:{getSelection:()=>({toString:()=> ' text '})},document:{querySelectorAll:()=>[control]},getComputedStyle:()=>({visibility:'visible'}),navigator:{clipboard:{writeText:async x=>copied=x}},notice:()=>{},t:x=>x});
+vm.runInContext(action,ctx);
+await ctx.selectionChatAction(' text ',['Quote'],'fallback','done'); assert.equal(clicked,1);assert.equal(copied,undefined);
+await ctx.selectionChatAction('changed',['Quote'],'> changed','done');assert.equal(copied,'> changed');
+ctx.document.querySelectorAll=()=>[control,control];await ctx.selectionChatAction(' text ',['Quote'],' text ','done');assert.equal(copied,' text ');assert.equal(clicked,1);
+const root=mkdtempSync(join(tmpdir(),'guarder-test-'));
+try{const store=new VocabularyStore(root);const saved=store.save('persistent word');store.update(saved.id,1,{notes:'keep me'});assert.equal(new VocabularyStore(root).list()[0].notes,'keep me');assert.throws(()=>store.save('x'.repeat(1501)));assert.throws(()=>store.update(saved.id,1,{notes:'stale'}));}finally{rmSync(root,{recursive:true});}
+const recovery=readFileSync('recover-host.ps1','utf8');assert.ok(recovery.indexOf('if (!$CurrentWindow) { return }')<recovery.indexOf('Get-Process'));
+assert.ok(!readFileSync('setup.iss','utf8').includes('-RecoverCurrentWindow'));
+console.log('PASS: native selection, stale/ambiguous clipboard fallback, whitespace, vocabulary persistence/limits/conflicts, recovery opt-in');

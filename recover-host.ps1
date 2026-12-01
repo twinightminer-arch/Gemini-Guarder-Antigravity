@@ -1,5 +1,6 @@
 param([switch]$CurrentWindow)
 $ErrorActionPreference='Stop'
+if (!$CurrentWindow) { return }
 $exe=Join-Path $env:LOCALAPPDATA 'Programs/antigravity/Antigravity.exe'
 $state=Join-Path $env:LOCALAPPDATA 'Guarder-Antigravity/recovery-attempt.txt'
 $windows=@(Get-Process Antigravity -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle})

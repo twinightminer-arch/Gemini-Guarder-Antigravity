@@ -1,16 +1,16 @@
 [Setup]
 AppId=GeminiGuarder-Antigravity
 AppName=Gemini Guarder for Antigravity
-AppVersion=0.1.1
+AppVersion=0.1.2
 DefaultDirName={localappdata}\Programs\GeminiGuarder-Antigravity
 PrivilegesRequired=lowest
-OutputBaseFilename=GeminiGuarder-Antigravity-0.1.1-Setup
+OutputBaseFilename=GeminiGuarder-Antigravity-0.1.2-Setup
 OutputDir=dist
 DisableProgramGroupPage=yes
 Compression=lzma2
 SolidCompression=yes
 [Files]
-Source: "*.mjs"; DestDir: "{app}"; Flags: ignoreversion
+Source: "*.mjs"; Excludes: "release-test.mjs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.js"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.cjs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -20,8 +20,10 @@ Source: "*.css"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "antigravity-plugin\*"; DestDir: "{app}\antigravity-plugin"; Flags: ignoreversion recursesubdirs
+[Icons]
+Name: "{userdesktop}\Gemini Guarder Antigravity"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"""; WorkingDir: "{app}"
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -File ""{app}\install.ps1"" -RecoverCurrentWindow"; Flags: runhidden waituntilterminated; Check: Activate
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -File ""{app}\install.ps1"""; Flags: runhidden waituntilterminated; Check: Activate
 [UninstallDelete]
 Type: files; Name: "{app}\activated.txt"
 [UninstallRun]

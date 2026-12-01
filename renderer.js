@@ -273,8 +273,8 @@ function installGuarder(payload, validateDestination) {
   function showSelection(event){
     if(!event.isTrusted||event.composedPath().includes(overlay)||event.target.closest?.('input,textarea,[contenteditable],.monaco-editor,.xterm'))return;
     const selection=window.getSelection();
-    const text=selection?.toString().trim();
-    if(!text||text.length>1500||!selection.rangeCount){selectionMenu.hidden=true;return;}
+    const text=selection?.toString();
+    if(!text?.trim()||!selection.rangeCount){selectionMenu.hidden=true;return;}
     const range=selection.getRangeAt(0).getBoundingClientRect();
     selectedText=text;
     selectionAnchor={range,x:event.clientX};
@@ -286,17 +286,35 @@ function installGuarder(payload, validateDestination) {
   document.addEventListener('selectionchange',()=>{if(window.getSelection()?.isCollapsed)selectionMenu.hidden=true;},{signal:selectionEvents.signal});
   window.addEventListener('scroll',()=>{selectionMenu.hidden=true;},{capture:true,signal:selectionEvents.signal});
   window.addEventListener('resize',positionSelectionMenu,{signal:selectionEvents.signal});
+  async function selectionChatAction(text, labels, clipboardText, fallbackMessage){
+    if(window.getSelection()?.toString()===text){
+      const controls=[...document.querySelectorAll('.selection-quote-popup :is(button,[role="button"],[role="menuitem"])')];
+      const matches=controls.filter(control=>
+        control.getClientRects().length&&!control.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]')&&
+        !control.matches(':disabled')&&getComputedStyle(control).visibility==='visible'&&
+        [control.getAttribute('aria-label'),control.title,control.textContent].some(label=>labels.includes(label?.trim()))
+      );
+      if(matches.length===1){matches[0].click();return;}
+    }
+    await navigator.clipboard.writeText(clipboardText);
+    notice(t(fallbackMessage));
+  }
   for(const [key,action] of [
-    ['划词翻译',copyTranslation],
-    ['加入生词本',text=>{commands.push({type:'save',text});}],
+    ['划词翻译',text=>copyTranslation(text.trim())],
+    ['加入生词本',text=>{commands.push({type:'save',text:text.trim()});}],
     ['复制选中文本',async text=>{await navigator.clipboard.writeText(text);notice(t('已复制'));}],
-    ['Google 搜索',text=>{commands.push({type:'searchSelection',text});}]
+    ['引用选中文本',text=>selectionChatAction(text,['Quote','Quote selection','Quote in chat','引用选中文本','引用選取文字'],text.split(/\r?\n/).map(line=>'> '+line).join('\n'),'已复制引用')],
+    ['加入新聊天',text=>selectionChatAction(text,['Add to New Chat','Add to new chat','加入新聊天','加入新對話'],text,'已复制到剪贴板以用于新聊天')],
+    ['Google 搜索',text=>{commands.push({type:'searchSelection',text:text.trim()});}]
   ]){
     const control=add(selectionMenu,'button');control.type='button';control.dataset.label=key;
     control.addEventListener('pointerdown',event=>event.preventDefault());
     control.addEventListener('click',async event=>{
       if(!event.isTrusted||!selectedText)return;
       selectionMenu.hidden=true;
+      if(['划词翻译','加入生词本','Google 搜索'].includes(key)&&selectedText.trim().length>1500){
+        notice(t('操作失败'));return;
+      }
       try{await action(selectedText);}
       catch{notice(t('操作失败'));}
     });
