@@ -34,9 +34,9 @@ Windows 安装包和插件 ZIP 在 GitHub Releases。需要 Node.js 22 或更新
 
 登录任务继承安装时找到的 FFmpeg / FFprobe 路径。Gemini 固定使用本机专用 Chrome 用户资料中的 Default 配置，保留浏览器会话。Google 要求重新验证时仍需登录。
 
-## 0.1.2
+## 0.1.3
 
 - Selection quoting and new-chat actions with explicit clipboard fallback; preserve selected whitespace.
 - Normal startup recovery automatically restarts a verified single host window aged 7–90 seconds; process identity and command-line safeguards prevent repeated or unsafe recovery.
 - Stable installation and user-data locations; fixed-name desktop launcher.
-- Downloads: https://github.com/twinightminer-arch/Gemini-Guarder-Antigravity/releases/tag/v0.1.2
+- Downloads: https://github.com/twinightminer-arch/Gemini-Guarder-Antigravity/releases/tag/v0.1.3

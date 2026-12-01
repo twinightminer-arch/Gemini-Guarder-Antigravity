@@ -1,4 +1,4 @@
-param([ValidateSet('show','hide','status','watch')][string]$Action,[int]$Viewport=0,[int]$X=0,[int]$Y=0,[int]$Width=0,[int]$Height=0,[int]$ControllerPid=0)
+﻿param([ValidateSet('show','hide','status','watch')][string]$Action,[int]$Viewport=0,[int]$X=0,[int]$Y=0,[int]$Width=0,[int]$Height=0,[int]$ControllerPid=0)
 $ErrorActionPreference='Stop'
 $profile=Join-Path $env:LOCALAPPDATA 'Guarder-Antigravity/GeminiBrowser'
 $path=Join-Path $env:LOCALAPPDATA 'Guarder-Antigravity/gemini-window.json'
@@ -259,7 +259,7 @@ function Invoke-DockAction {
     if($Action -eq 'status'){
         $label=New-Object System.Text.StringBuilder 256
         if($child -ne [IntPtr]::Zero){[void][GuarderDock]::GetWindowText($child,$label,256)}
-        @{found=($child -ne [IntPtr]::Zero);visible=[GuarderDock]::IsWindowVisible($child);owned=([GuarderDock]::GetOwner($child,-8) -ne [IntPtr]::Zero);gemini=($label.ToString() -match 'Gemini')}|ConvertTo-Json -Compress
+        @{found=($child -ne [IntPtr]::Zero);visible=[GuarderDock]::IsWindowVisible($child);owned=($record -and (Test-WindowProcess ([IntPtr][long]$record.parent) $record.parentProcessId) -and [GuarderDock]::GetOwner($child,-8) -eq [IntPtr][long]$record.parent);gemini=($label.ToString() -match 'Gemini')}|ConvertTo-Json -Compress
         return
     }
     if($Action -eq 'hide'){

@@ -1,6 +1,13 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([switch]$NoLaunch,[switch]$RecoverCurrentWindow)
 $ErrorActionPreference = 'Stop'
+# Installers launched from PowerShell 7 can inherit an incompatible module path.
+# Use Windows PowerShell's own built-in modules for hashing and scheduled tasks.
+$nativeModules = Join-Path $PSHOME 'Modules'
+$systemModules = Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/Modules'
+$env:PSModulePath = $nativeModules + ';' + $systemModules + ';' + [Environment]::GetEnvironmentVariable('PSModulePath','Machine')
+Import-Module (Join-Path $nativeModules 'Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -Force
+
 $root = Join-Path $env:LOCALAPPDATA 'Guarder-Antigravity'
 $app = Join-Path $env:LOCALAPPDATA 'Programs/antigravity'
 $archive = Join-Path $app 'resources/app.asar'

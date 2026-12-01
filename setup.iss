@@ -1,10 +1,12 @@
-[Setup]
+﻿[Setup]
 AppId=GeminiGuarder-Antigravity
 AppName=Gemini Guarder for Antigravity
-AppVersion=0.1.2
+AppVersion=0.1.3
 DefaultDirName={localappdata}\Programs\GeminiGuarder-Antigravity
 PrivilegesRequired=lowest
-OutputBaseFilename=GeminiGuarder-Antigravity-0.1.2-Setup
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputBaseFilename=GeminiGuarder-Antigravity-0.1.3-Setup
 OutputDir=dist
 DisableProgramGroupPage=yes
 Compression=lzma2
@@ -23,7 +25,7 @@ Source: "antigravity-plugin\*"; DestDir: "{app}\antigravity-plugin"; Flags: igno
 [Icons]
 Name: "{userdesktop}\Gemini Guarder Antigravity"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"""; WorkingDir: "{app}"
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -File ""{app}\install.ps1"""; Flags: runhidden waituntilterminated; Check: Activate
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""try {{ & '{app}\install.ps1' *> '{app}\activation.log'; if (-not $?) {{exit 1} } catch {{ $_ | Out-File -Append '{app}\activation.log'; exit 1 }"""; Flags: runhidden waituntilterminated; Check: Activate
 [UninstallDelete]
 Type: files; Name: "{app}\activated.txt"
 [UninstallRun]

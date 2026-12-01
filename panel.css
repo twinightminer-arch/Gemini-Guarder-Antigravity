@@ -5,7 +5,7 @@
       .launcher { position: fixed; right: 22px; bottom: 24px; z-index: 2147483000; pointer-events: auto; width: 48px; height: 48px; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0; cursor: grab; user-select: none; touch-action: none; }
       .launcher img { display: block; width: 48px; height: 48px; object-fit: contain; pointer-events: none; }
       .launcher:active { cursor: grabbing; }
-      .panel { position: fixed; right: 22px; bottom: 90px; z-index: 2147483001; pointer-events: auto; width: min(480px, calc(100vw - 32px)); height: min(690px, calc(100vh - 112px)); display: flex; flex-direction: column; border: 1px solid #ffffff40; border-radius: 24px; overflow: hidden; color: #eff5fc; background: #47bee6f5; box-shadow: 0 24px 75px #0008; backdrop-filter: blur(24px); font: 13px/1.5 'Segoe UI Variable','Microsoft YaHei UI',system-ui,sans-serif; }
+      .panel { position: fixed; right: 22px; bottom: 90px; z-index: 2147483001; pointer-events: auto; width: min(480px, calc(100vw - 32px)); height: min(690px, calc(100vh - 112px)); display: flex; flex-direction: column; border: 1px solid #ffffff40; border-radius: 24px; overflow: hidden; color: #eff5fc; background: #47bee6; box-shadow: 0 24px 75px #0008; backdrop-filter: none; font: 13px/1.5 'Segoe UI Variable','Microsoft YaHei UI',system-ui,sans-serif; }
       .panel[hidden], .view[hidden] { display: none; }
       .head { padding: 19px 20px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff20; background:linear-gradient(125deg,#4567d750,#9f67c440,transparent); }
       .head strong { font-size: 17px; letter-spacing: .01em; }
