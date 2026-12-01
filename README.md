@@ -6,7 +6,7 @@
 
 需要 Windows 和 Node.js 22 或以上。Gemini 挂载使用 Google Chrome，视频使用 PATH 中的 ffmpeg.exe 和 ffprobe.exe，也可分别通过 GUARDER_FFMPEG 与 GUARDER_FFPROBE 指定。解压后在项目目录打开 PowerShell。
 
-- 安装或更新运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`。安装会将本地插件登记到 Antigravity 的全局插件目录，桌面界面由独立的 Windows 伴随进程挂载。应用正在运行时直接挂载，未运行时正常启动。守护进程通过当前用户的登录任务启动。已运行的窗口需要提供回环调试端口才能挂载。默认等待可用窗口，只有显式指定 -RecoverCurrentWindow 才允许重开当前窗口。新版若调整主页面入口或控件结构，需要重新验证。
+- 安装或更新运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`。安装会将本地插件登记到 Antigravity 的全局插件目录，桌面界面由独立的 Windows 伴随进程挂载。应用正在运行时直接挂载，未运行时正常启动。守护进程通过当前用户的登录任务启动。已运行的窗口需要提供回环调试端口才能挂载。正常启动后 7–90 秒内，守护进程可自动安全重开缺少调试端口的单一窗口；超出该窗口时可显式指定 -RecoverCurrentWindow。新版若调整主页面入口或控件结构，需要重新验证。
 - 一键还原运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1`。脚本停止后台进程、撤销翻译并移除面板。应用包保持原样，无需覆盖应用文件。
 - 只备份可追加 `-NoLaunch`。备份位于 `%LOCALAPPDATA%\Guarder-Antigravity\backups\<ASAR SHA-256>`，包含 `app.asar` 和 `app.asar.unpacked`，首次备份会逐文件核对哈希。卸载保留备份与用户数据。
 - 挂载状态和日志位于 `%LOCALAPPDATA%\Guarder-Antigravity`。如果脚本在等待，请先进入 Antigravity 主界面。
@@ -37,6 +37,6 @@ Windows 安装包和插件 ZIP 在 GitHub Releases。需要 Node.js 22 或更新
 ## 0.1.2
 
 - Selection quoting and new-chat actions with explicit clipboard fallback; preserve selected whitespace.
-- Window recovery requires explicit opt-in, including Setup upgrades.
+- Normal startup recovery automatically restarts a verified single host window aged 7–90 seconds; process identity and command-line safeguards prevent repeated or unsafe recovery.
 - Stable installation and user-data locations; fixed-name desktop launcher.
 - Downloads: https://github.com/twinightminer-arch/Gemini-Guarder-Antigravity/releases/tag/v0.1.2

@@ -15,6 +15,9 @@ await ctx.selectionChatAction('changed',['Quote'],'> changed','done');assert.equ
 ctx.document.querySelectorAll=()=>[control,control];await ctx.selectionChatAction(' text ',['Quote'],' text ','done');assert.equal(copied,' text ');assert.equal(clicked,1);
 const root=mkdtempSync(join(tmpdir(),'guarder-test-'));
 try{const store=new VocabularyStore(root);const saved=store.save('persistent word');store.update(saved.id,1,{notes:'keep me'});assert.equal(new VocabularyStore(root).list()[0].notes,'keep me');assert.throws(()=>store.save('x'.repeat(1501)));assert.throws(()=>store.update(saved.id,1,{notes:'stale'}));}finally{rmSync(root,{recursive:true});}
-const recovery=readFileSync('recover-host.ps1','utf8');assert.ok(recovery.indexOf('if (!$CurrentWindow) { return }')<recovery.indexOf('Get-Process'));
+const recovery=readFileSync('recover-host.ps1','utf8');assert.ok(!recovery.includes('if (!$CurrentWindow) { return }'));
+assert.ok(recovery.includes('($age -lt 7 -or $age -gt 90)'));
+assert.ok(recovery.includes('-eq $identity'));
+assert.ok(recovery.includes("--remote-debugging-port|--type="));
 assert.ok(!readFileSync('setup.iss','utf8').includes('-RecoverCurrentWindow'));
-console.log('PASS: native selection, stale/ambiguous clipboard fallback, whitespace, vocabulary persistence/limits/conflicts, recovery opt-in');
+console.log('PASS: native selection, stale/ambiguous clipboard fallback, whitespace, vocabulary persistence/limits/conflicts, automatic recovery safeguards');
