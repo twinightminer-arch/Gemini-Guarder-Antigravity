@@ -9,7 +9,7 @@ const assets=new Map();
 const allowedOrigins=new Set();
 
 export function allowMediaOrigin(origin) {
-  if(/^https:\/\/127\.0\.0\.1(?::\d{1,5})?$/.test(origin))allowedOrigins.add(origin);
+  if(/^https?:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin))allowedOrigins.add(origin);
 }
 let listener;
 

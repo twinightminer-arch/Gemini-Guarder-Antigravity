@@ -1,4 +1,6 @@
 import {allowMediaOrigin} from './media-server.mjs';
+import {randomUUID} from 'node:crypto';
+const rendererOwner=randomUUID();
 import {readFile,writeFile,mkdir,rename,access,unlink} from 'node:fs/promises';
 import {join,basename} from 'node:path';
 import {homedir} from 'node:os';
@@ -32,6 +34,8 @@ function ensureDockWatcher(){
     resolve(false);
   }));
   dockWatcher={watcher,output,closed};
+  // A new watcher starts hidden. Force fresh geometry even if the panel did not move.
+  for(const session of connections.values())session.dockKey=undefined;
   watcher.once('error',error=>console.error('Gemini watcher:',error.message));
   watcher.stdin.on('error',error=>console.error('Gemini watcher input:',error.message));
 }
@@ -81,6 +85,11 @@ async function showDock(geometry){
 const statePath=join(stateRoot,'settings.json');
 const readyPath=join(stateRoot,'status.json');
 const stopPath=join(stateRoot,'stop');
+const antigravityConfigPath=join(homedir(),'.gemini','config','config.json');
+async function isPluginEnabled(){
+  const cfg=await readJson(antigravityConfigPath).catch(()=>({}));
+  return cfg?.plugins?.['gemini-guarder']?.enabled!==false;
+}
 const runOnce=process.argv.includes('--verify');
 const cleanup=process.argv.includes('--detach');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -303,6 +312,7 @@ async function detach() {
 }
 if(cleanup){await detach();await hostDock(null);process.exit(0);}
 await mkdir(stateRoot,{recursive:true});
+if(!runOnce){await hostDock(null);ensureDockWatcher();}
 let lastAttached;
 let recovery;
 let nextRecovery = 0;
@@ -316,6 +326,17 @@ async function publishAttachment(attached){
 if(!runOnce){localImports.onChange=()=>{stateRevision++;};localImports.resumePending();}
 for(;;){
   if(!runOnce&&await exists(stopPath)) break;
+  if(!runOnce&&!(await isPluginEnabled())){
+    if(connections.size){
+      for(const [id,session] of connections)closeSession(id,session);
+      await detach().catch(()=>{});
+      await hostDock(null).catch(()=>{});
+    }
+    await publishAttachment(false);
+    await sleep(850);
+    continue;
+  }
+  if(!runOnce)ensureDockWatcher();
   let available=[];
   try{available=await targets();}catch(error){if(runOnce)throw error;}
   const requestedRecovery = !runOnce && await exists(recoveryRequest);
@@ -329,8 +350,11 @@ for(;;){
   }
   if(runOnce&&!available.length)throw Error('No Antigravity Hub window is available.');
   for(const [id,session] of connections) {
-    if(!available.some(target=>target.id===id&&target.url===session.url)){
+    const current=available.find(target=>target.id===id);
+    if(!current){
       closeSession(id,session);
+    }else if(current.url!==session.url){
+      session.url=current.url;
     }
   }
   for(const target of available){
@@ -352,15 +376,21 @@ for(;;){
       }
       const c=session.connection;
       const dockEvents=session.dockEvents;
+      // A surviving renderer can still point at the previous process's media server.
+      if(!runOnce&&!session.checkedOwner){
+        const old=await c.evaluate('globalThis.guarder?.snapshot(false)');
+        if(old && old.owner!==rendererOwner)await c.evaluate('globalThis.guarder?.stop()');
+        session.checkedOwner=true;
+      }
       let view=await c.evaluate('globalThis.guarder?.snapshot('+(!runOnce)+')');
       if(!view) {
         if(runOnce) throw Error('Guarder is not attached to this window');
-        const hub=await c.evaluate("Boolean(document.body && [...document.scripts].some(script => script.src && new URL(script.src).origin === location.origin && new URL(script.src).pathname === '/main.js'))");
+        const hub=await c.evaluate("Boolean(document.querySelector('#root .agy-shell') && [...document.scripts].some(script => script.src && new URL(script.src).origin === location.origin && new URL(script.src).pathname === '/main.js'))");
         if(!hub) continue;
         allowMediaOrigin(new URL(target.url).origin);
         if(!runOnce)ensureDockWatcher();
         session.details=false;
-        view=await c.evaluate('('+renderer+')('+JSON.stringify({dictionary:source,panel,config,css,icon,vocabIcon,data:await loadData(false)})+','+destination.toString()+')');
+        view=await c.evaluate('('+renderer+')('+JSON.stringify({owner:rendererOwner,dictionary:source,panel,config,css,icon,vocabIcon,data:await loadData(false)})+','+destination.toString()+')');
         void Promise.all([...previewCatalog.values()].map(async item=>[item.id,(await requestPoster(item))?.url??null])).then(async assets=>{
           if(stopping||connections.get(target.id)!==session)return;
           await c.evaluate('globalThis.guarder?.posterBatch('+JSON.stringify(assets)+')');
@@ -435,10 +465,11 @@ for(;;){
   await sleep(850);
 }
 stopping=true;
+if(!runOnce)await publishAttachment(false);
 for(const {connection} of connections.values())connection.close();
 if(!runOnce){
   await dockQueue;
-  if(dockOwner)await hideDock();
+  await hideDock();
   dockWatcher?.watcher.kill();
   await importJob;localImports.stop();await stopMediaJobs();await detach();
 }

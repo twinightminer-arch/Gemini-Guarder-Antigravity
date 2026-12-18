@@ -1,12 +1,12 @@
 ﻿[Setup]
 AppId=GeminiGuarder-Antigravity
 AppName=Gemini Guarder for Antigravity
-AppVersion=0.1.3
+AppVersion=0.1.4
 DefaultDirName={localappdata}\Programs\GeminiGuarder-Antigravity
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=GeminiGuarder-Antigravity-0.1.3-Setup
+OutputBaseFilename=GeminiGuarder-Antigravity-0.1.4-Setup
 OutputDir=dist
 DisableProgramGroupPage=yes
 Compression=lzma2

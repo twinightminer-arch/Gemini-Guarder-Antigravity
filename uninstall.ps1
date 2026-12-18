@@ -35,11 +35,11 @@ if (-not $KeepLauncher) {
     $marker = Join-Path $registration '.guarder-companion'
     if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
         (Get-Content -LiteralPath $marker -TotalCount 1) -eq 'Guarder-Antigravity-Injector') {
-        foreach ($relative in @('plugin.json', 'skills/gemini-guarder/SKILL.md', '.guarder-companion')) {
+        foreach ($relative in @('plugin.json', 'assets/logo.png', 'skills/gemini-guarder/SKILL.md', '.guarder-companion')) {
             $file = Join-Path $registration $relative
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
         }
-        foreach ($folder in @((Join-Path $registration 'skills/gemini-guarder'), (Join-Path $registration 'skills'), $registration)) {
+        foreach ($folder in @((Join-Path $registration 'assets'), (Join-Path $registration 'skills/gemini-guarder'), (Join-Path $registration 'skills'), $registration)) {
             if ((Test-Path -LiteralPath $folder -PathType Container) -and -not (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
                 Remove-Item -LiteralPath $folder
             }

@@ -5,13 +5,14 @@ export async function targets() {
   if(!/^\d{1,5}$/.test(port)) throw Error('Invalid Antigravity debug port');
   const response=await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(2500),redirect:'error'});
   if(!response.ok) throw Error('Cannot list Antigravity windows');
-  return (await response.json()).filter(target=>{
+  return (await response.json()).filter(target=>isHubTarget(target,port));
+}
+export function isHubTarget(target,port){
     if(target.type!=='page'||!URL.canParse(target.url)||!URL.canParse(target.webSocketDebuggerUrl))return false;
     const url=new URL(target.url);
-    if(url.protocol!=='https:'||url.hostname!=='127.0.0.1')return false;
+    if(!['http:','https:'].includes(url.protocol)||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||/^\/(?:login|oauth|auth)(?:\/|$)/i.test(url.pathname))return false;
     const ws=new URL(target.webSocketDebuggerUrl);
-    return ws.protocol==='ws:'&&ws.hostname==='127.0.0.1'&&ws.port===port&&ws.pathname==='/devtools/page/'+target.id;
-  });
+    return ws.protocol==='ws:'&&ws.hostname==='127.0.0.1'&&ws.port===port&&!ws.username&&!ws.password&&ws.pathname==='/devtools/page/'+target.id;
 }
 export async function connect(target,onDockGeometry,onPreview,onCaption) {
   const ws=new WebSocket(target.webSocketDebuggerUrl);
@@ -62,7 +63,7 @@ export async function connect(target,onDockGeometry,onPreview,onCaption) {
       const desired=options&&{color:options.color,symbolColor:options.symbolColor};
       const expression=`(async()=>{
         if(location.origin!==${JSON.stringify(new URL(target.url).origin)}||typeof window.electronNative?.setTitleBarOverlay!=='function')return false;
-        const bar=document.querySelector('[data-testid="title-menu-bar"]');
+        const bar=document.querySelector('[data-testid="title-menu-bar"], #root .agy-shell [class*="@container/titlebar"]');
         if(!bar)return false;
         const style=getComputedStyle(bar);
         const canvas=document.createElement('canvas').getContext('2d');

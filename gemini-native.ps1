@@ -8,6 +8,19 @@ using System.Collections.Concurrent;
 using System.Threading;
 using System.Runtime.InteropServices;
 public static class GuarderDock {
+ public delegate bool EnumCallback(IntPtr h, IntPtr data);
+ [DllImport("user32.dll")] static extern bool EnumWindows(EnumCallback callback,IntPtr data);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder text,int size);
+ public static IntPtr[] BrowserWindows(uint[] ids) {
+     var windows = new System.Collections.Generic.List<IntPtr>();
+     EnumWindows((h,data) => {
+         uint pid; GetWindowThreadProcessId(h,out pid);
+         var name = new System.Text.StringBuilder(256);
+         if (Array.IndexOf(ids,pid) >= 0 && GetClassName(h,name,256) > 0 && name.ToString() == "Chrome_WidgetWin_1") windows.Add(h);
+         return true;
+     },IntPtr.Zero);
+     return windows.ToArray();
+ }
  public static readonly ConcurrentQueue<string> Commands = new ConcurrentQueue<string>();
  public static readonly AutoResetEvent CommandReady = new AutoResetEvent(false);
  public static void ReadCommands() {
@@ -121,118 +134,129 @@ function Hide-Window($record,[IntPtr]$child) {
         $record.revision=[guid]::NewGuid().ToString()
         Save-Record $record
     }
-    if(-not $record.geometry -or [GuarderDock]::GetOwner($child,-8) -ne [IntPtr]::Zero){
-        [void][GuarderDock]::ShowWindow($child,0)
+    [void][GuarderDock]::ShowWindow($child,0)
+}
+function Test-ProfileCommand([string]$command) {
+    if($command -match '--type='){return $false}
+    if($command -match '(?:^|\s)--user-data-dir(?:=|\s+)(?:"([^"]+)"|(\S+))'){
+        $value=if($Matches[1]){$Matches[1]}else{$Matches[2]}
+        return $value.TrimEnd('\','/').Equals($profile.TrimEnd('\','/'),[StringComparison]::OrdinalIgnoreCase)
+    }
+    return $false
+}
+function ChromeProcesses {
+    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { Test-ProfileCommand $_.CommandLine }
+}
+function Get-PluginWindows {
+    # Keep process handles open so PID reuse cannot turn a cached identity into unrelated Chrome.
+    if(-not $script:browserScan -or [datetime]::UtcNow -ge $script:browserScan){
+        foreach($process in $script:browserProcesses){$process.Dispose()}
+        $script:browserProcesses=@(ChromeProcesses | ForEach-Object {
+            $process=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+            if($process){try{$null=$process.Handle;$process}catch{$process.Dispose()}}
+        })
+        $script:browserScan=[datetime]::UtcNow.AddSeconds(2)
+    }
+    $ids=[uint32[]]@($script:browserProcesses | Where-Object {-not $_.HasExited} | ForEach-Object {$_.Id})
+    [GuarderDock]::BrowserWindows($ids)
+}
+function Hide-PluginWindows {
+    foreach($handle in @(Get-PluginWindows)){[void][GuarderDock]::ShowWindow($handle,0)}
+}
+function Sync-DockWindow($record,$windows) {
+    $child=if($record){[IntPtr][long]$record.handle}else{[IntPtr]::Zero}
+    $parent=if($record){[IntPtr][long]$record.parent}else{[IntPtr]::Zero}
+    $active=$record -and $record.geometry -and $record.visible -and
+        $windows -contains $child -and (Test-WindowProcess $child $record.processId) -and
+        (Test-WindowProcess $parent $record.parentProcessId) -and
+        [GuarderDock]::IsWindowVisible($parent) -and -not [GuarderDock]::IsIconic($parent)
+    foreach($handle in $windows){
+        if(-not $active -or $handle -ne $child){[void][GuarderDock]::ShowWindow($handle,0)}
+    }
+    if($active){
+        # Dock-only: a drag, maximize or lost owner never grants a desktop window.
+        if(-not [GuarderDock]::MovingOrSizing($child)){
+            $slot=Get-Slot $parent $record.geometry
+            if([GuarderDock]::GetOwner($child,-8) -ne $parent -or
+               [GuarderDock]::IsIconic($child) -or [GuarderDock]::IsZoomed($child)){
+                Set-DockedWindow $child $parent $slot $true
+            }else{
+                $rect=New-Object GuarderDock+Rect
+                if(-not [GuarderDock]::GetWindowRect($child,[ref]$rect) -or
+                   $rect.L -ne $slot.X -or $rect.T -ne $slot.Y -or
+                   $rect.R-$rect.L -ne $slot.Width -or $rect.B-$rect.T -ne $slot.Height){Set-Slot $child $slot}
+                if(-not [GuarderDock]::IsWindowVisible($child)){[void][GuarderDock]::ShowWindow($child,4)}
+            }
+        }
     }
 }
 function Watch-Window($controller,$mutex) {
     [GuarderDock]::ReadCommands()
-    $lastSlot=$null
-    $revision=$null
-    $record=$null
-    $recordTime=$null
-    $hostWasMinimized=$false
     $lastError=$null
-    while(-not $controller.HasExited){
-        if(Enter-Lock $mutex 0){
-            try{
-                [string]$command=''
-                while([GuarderDock]::Commands.TryDequeue([ref]$command)){
-                    if($command -ne 'hide' -and -not $command.StartsWith('show ')){continue}
-                    try{
-                        $current=Read-Record
-                        $handle=if($current){[IntPtr][long]$current.handle}else{[IntPtr]::Zero}
-                        $hasChild=$current -and (Test-WindowProcess $handle $current.processId)
-                        if($command -eq 'hide'){
-                            if($hasChild){Hide-Window $current $handle;$recordTime=$null}
-                            [Console]::WriteLine('hidden')
-                            continue
-                        }
-                        $geometry=$command.Substring(5)|ConvertFrom-Json
-                        $parent=if($current.parent){[IntPtr][long]$current.parent}else{[IntPtr]::Zero}
-                        if(-not $hasChild -or !$current.geometry -or !$current.parentProcessId -or
-                           -not (Test-WindowProcess $parent $current.parentProcessId)){
-                            [Console]::WriteLine('cold')
-                            continue
-                        }
-                        $owner=[GuarderDock]::GetOwner($handle,-8)
-                        if($owner -ne $parent -and $owner -ne [IntPtr]::Zero){
-                            [Console]::WriteLine('cold')
-                            continue
-                        }
-                        if($owner -eq $parent){
-                            Set-Slot $handle (Get-Slot $parent $geometry)
-                            [void][GuarderDock]::ShowWindow($handle,4)
-                            [void][GuarderDock]::SetWindowPos($handle,[IntPtr]::Zero,0,0,0,0,0x0013)
-                        }
-                        $current.geometry=$geometry
-                        $current.visible=$true
-                        $current.revision=[guid]::NewGuid().ToString()
-                        Save-Record $current
-                        $recordTime=$null
-                        [Console]::WriteLine('shown')
-                    }catch{
-                        [Console]::Error.WriteLine($_.Exception.Message)
-                        [Console]::WriteLine('failed')
-                    }
-                }
-                $file=Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
-                if($file -and $recordTime -ne $file.LastWriteTimeUtc){
-                    $record=Read-Record
-                    $recordTime=$file.LastWriteTimeUtc
-                }
-                if($file -and $record.geometry){
-                    if($record.revision -ne $revision){$lastSlot=$null;$revision=$record.revision}
-                    $child=[IntPtr][long]$record.handle
-                    $parent=[IntPtr][long]$record.parent
-                    if((Test-WindowProcess $child $record.processId) -and
-                       (Test-WindowProcess $parent $record.parentProcessId)){
-                        if([GuarderDock]::IsIconic($parent)){
-                            $hostWasMinimized=$true
-                        }else{
-                            $owner=[GuarderDock]::GetOwner($child,-8)
-                            $slot=Get-Slot $parent $record.geometry
-                            if(($hostWasMinimized -and $owner -eq $parent) -or
-                               (($owner -eq $parent -or $owner -eq [IntPtr]::Zero) -and [GuarderDock]::IsIconic($child))){
-                                Set-DockedWindow $child $parent $slot $record.visible
-                                $lastSlot=$slot
-                            }elseif($owner -eq $parent -and $record.visible -and -not [GuarderDock]::MovingOrSizing($child)){
-                                $rect=New-Object GuarderDock+Rect
-                                $anchor=if($lastSlot){$lastSlot}else{$slot}
-                                $dragged=[GuarderDock]::GetWindowRect($child,[ref]$rect) -and
-                                    ([Math]::Abs($rect.L-$anchor.X) -gt 45 -or [Math]::Abs($rect.T-$anchor.Y) -gt 45) -and
-                                    ([Math]::Abs($rect.L-$slot.X) -gt 45 -or [Math]::Abs($rect.T-$slot.Y) -gt 45)
-                                if($dragged -or [GuarderDock]::IsZoomed($child)){
-                                    if(-not [GuarderDock]::ConfigureFrame($child,$false)){throw 'Could not enable Gemini minimize'}
-                                    [void][GuarderDock]::SetOwner($child,-8,[IntPtr]::Zero)
-                                    if([GuarderDock]::GetOwner($child,-8) -ne [IntPtr]::Zero){
-                                        [void][GuarderDock]::ConfigureFrame($child,$true)
-                                        throw 'Gemini window ownership could not be removed'
-                                    }
-                                }elseif($lastSlot -and ($lastSlot.X -ne $slot.X -or $lastSlot.Y -ne $slot.Y -or
-                                         $lastSlot.Width -ne $slot.Width -or $lastSlot.Height -ne $slot.Height)){
-                                    Set-Slot $child $slot
-                                }
-                                $lastSlot=$slot
+    $windows=@()
+    try{
+        # A restarted controller must receive fresh panel geometry before showing anything.
+        if(-not (Enter-Lock $mutex 12000)){throw 'Gemini startup cleanup timed out'}
+        try{
+            $current=Read-Record
+            if($current -and $current.geometry){
+                $current.visible=$false
+                Save-Record $current
+            }
+            Hide-PluginWindows
+        }finally{$mutex.ReleaseMutex()}
+        while(-not $controller.HasExited){
+            if(Enter-Lock $mutex 0){
+                try{
+                    $windows=@(Get-PluginWindows)
+                    [string]$command=''
+                    while([GuarderDock]::Commands.TryDequeue([ref]$command)){
+                        if($command -ne 'hide' -and -not $command.StartsWith('show ')){continue}
+                        try{
+                            $current=Read-Record
+                            $child=if($current){[IntPtr][long]$current.handle}else{[IntPtr]::Zero}
+                            if($command -eq 'hide'){
+                                if($current -and $windows -contains $child){Hide-Window $current $child}
+                                Hide-PluginWindows
+                                [Console]::WriteLine('hidden')
+                                continue
                             }
-                            $hostWasMinimized=$false
+                            $geometry=$command.Substring(5)|ConvertFrom-Json
+                            $parent=if($current){[IntPtr][long]$current.parent}else{[IntPtr]::Zero}
+                            if(-not $current.geometry -or $windows -notcontains $child -or
+                               -not (Test-WindowProcess $child $current.processId) -or
+                               -not (Test-WindowProcess $parent $current.parentProcessId)){
+                                [Console]::WriteLine('cold')
+                                continue
+                            }
+                            $current.geometry=$geometry
+                            $current.visible=$true
+                            $current.revision=[guid]::NewGuid().ToString()
+                            Save-Record $current
+                            Sync-DockWindow $current $windows
+                            [Console]::WriteLine('shown')
+                        }catch{
+                            [Console]::Error.WriteLine($_.Exception.Message)
+                            [Console]::WriteLine('failed')
                         }
                     }
-                }
-                $lastError=$null
-            }catch{
-                if($_.Exception.Message -ne $lastError){
-                    $lastError=$_.Exception.Message
-                    [Console]::Error.WriteLine($lastError)
-                }
-            }finally{$mutex.ReleaseMutex()}
+                    Sync-DockWindow (Read-Record) $windows
+                    $lastError=$null
+                }catch{
+                    # Fail closed if state is missing, corrupt or native docking fails.
+                    foreach($handle in $windows){[void][GuarderDock]::ShowWindow($handle,0)}
+                    if($_.Exception.Message -ne $lastError){
+                        $lastError=$_.Exception.Message
+                        [Console]::Error.WriteLine($lastError)
+                    }
+                }finally{$mutex.ReleaseMutex()}
+            }
+            [void][GuarderDock]::CommandReady.WaitOne(50)
         }
-        [void][GuarderDock]::CommandReady.WaitOne(50)
-    }
-}
-function ChromeProcesses {
-    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object {
-        $_.CommandLine -and $_.CommandLine.Contains($profile) -and $_.CommandLine -notmatch '--type='
+    }finally{
+        if(Enter-Lock $mutex 12000){
+            try{Hide-PluginWindows}finally{$mutex.ReleaseMutex()}
+        }
     }
 }
 function Find-Chrome {
@@ -246,12 +270,13 @@ function Find-Chrome {
 }
 function Invoke-DockAction {
     $browser=@(ChromeProcesses)
-    $record=Read-Record
+    $windows=@([GuarderDock]::BrowserWindows([uint32[]]@($browser | ForEach-Object {$_.ProcessId})))
+    $record=try{Read-Record}catch{if($Action -eq 'status'){throw};$null}
     $child=[IntPtr]::Zero
     if($record -and $browser.ProcessId -contains $record.processId){
         $handle=[IntPtr][long]$record.handle
         [uint32]$ownerId=0
-        if([GuarderDock]::IsWindow($handle)){
+        if($windows -contains $handle){
             [void][GuarderDock]::GetWindowThreadProcessId($handle,[ref]$ownerId)
             if($ownerId -eq $record.processId){$child=$handle}
         }
@@ -264,6 +289,7 @@ function Invoke-DockAction {
     }
     if($Action -eq 'hide'){
         if($child -ne [IntPtr]::Zero){Hide-Window $record $child}
+        Hide-PluginWindows
         return
     }
     $parents=@(Get-Process Antigravity | Where-Object {$_.MainWindowHandle -ne 0 -and $_.Path -eq (Join-Path $env:LOCALAPPDATA 'Programs/antigravity/Antigravity.exe')})
@@ -272,26 +298,33 @@ function Invoke-DockAction {
     $parent=$parents[0].MainWindowHandle
     $geometry=@{Viewport=$Viewport;X=$X;Y=$Y;Width=$Width;Height=$Height}
     $slot=Get-Slot $parent $geometry
-    $detached=$child -ne [IntPtr]::Zero -and $record.geometry -and
-        $record.parentProcessId -eq $parents[0].Id -and [long]$record.parent -eq $parent.ToInt64() -and
-        [GuarderDock]::GetOwner($child,-8) -eq [IntPtr]::Zero
+    # Reuse an unrecorded/hidden app window; MainWindowHandle excludes hidden windows.
+    if($child -eq [IntPtr]::Zero -and $windows.Count){
+        $child=$windows[0]
+        [uint32]$browserId=0
+        [void][GuarderDock]::GetWindowThreadProcessId($child,[ref]$browserId)
+        $record=@{processId=$browserId}
+    }
+    foreach($handle in $windows){if($handle -ne $child){[void][GuarderDock]::ShowWindow($handle,0)}}
     if($child -eq [IntPtr]::Zero){
         $chrome=Find-Chrome
         $profileArg='--user-data-dir="'+$profile+'"'
-        Start-Process -FilePath $chrome -ArgumentList @($profileArg,'--profile-directory=Default','--no-first-run','--app=https://gemini.google.com/','--window-size=480,640') -WindowStyle Normal
+        Start-Process -FilePath $chrome -ArgumentList @($profileArg,'--profile-directory=Default','--no-first-run','--app=https://gemini.google.com/','--window-size=480,640') -WindowStyle Hidden
         $deadline=[DateTime]::UtcNow.AddSeconds(20)
         do {
             Start-Sleep -Milliseconds 250
-            $windows=@(ChromeProcesses | ForEach-Object {Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue} | Where-Object MainWindowHandle)
-            if($windows.Count -eq 1){
-                $child=$windows[0].MainWindowHandle
-                $record=@{processId=$windows[0].Id}
+            $windows=@(Get-PluginWindows)
+            if($windows.Count){
+                $child=$windows[0]
+                [uint32]$browserId=0
+                [void][GuarderDock]::GetWindowThreadProcessId($child,[ref]$browserId)
+                $record=@{processId=$browserId}
                 break
             }
         } until ([DateTime]::UtcNow -ge $deadline)
         if($child -eq [IntPtr]::Zero){throw 'Gemini Chrome window did not appear'}
     }
-    if(-not $detached){Set-DockedWindow $child $parent $slot $true}
+    Set-DockedWindow $child $parent $slot ([GuarderDock]::IsWindowVisible($parent) -and -not [GuarderDock]::IsIconic($parent))
     Save-Record @{
         handle=$child.ToInt64()
         processId=$record.processId

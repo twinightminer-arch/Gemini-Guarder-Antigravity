@@ -18,9 +18,12 @@ switch ($Action) {
         }
         $taskAction = New-ScheduledTaskAction -Execute $powershell -Argument $arguments -WorkingDirectory $PSScriptRoot
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+        # The scheduler does not always count a terminated worker as a failed run.
+        # A second trigger reuses the same task. IgnoreNew prevents a second worker.
+        $retry = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
         $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1)
-        Register-ScheduledTask -TaskName $name -TaskPath '\' -Description $description -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+        Register-ScheduledTask -TaskName $name -TaskPath '\' -Description $description -Action $taskAction -Trigger @($trigger,$retry) -Principal $principal -Settings $settings -Force | Out-Null
     }
     'start' { Start-ScheduledTask -TaskName $name -TaskPath '\' }
     'stop' {

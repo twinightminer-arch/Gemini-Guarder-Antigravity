@@ -49,9 +49,12 @@ if ((Test-Path -LiteralPath $registration) -and ((-not (Test-Path -LiteralPath $
 }
 $pluginSource = Join-Path $PSScriptRoot 'antigravity-plugin'
 $skillDir = Join-Path $registration 'skills/gemini-guarder'
+$assetsDir = Join-Path $registration 'assets'
 New-Item -ItemType Directory -Path $skillDir -Force | Out-Null
+New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
 Set-Content -LiteralPath $registrationMarker -Value 'Guarder-Antigravity-Injector'
 Copy-Item -LiteralPath (Join-Path $pluginSource 'skills/gemini-guarder/SKILL.md') -Destination $skillDir -Force
+Copy-Item -LiteralPath (Join-Path $pluginSource 'assets/logo.png') -Destination $assetsDir -Force
 Copy-Item -LiteralPath (Join-Path $pluginSource 'plugin.json') -Destination $registration -Force
 Write-Host 'Registered local Gemini Guarder plugin.'
 $stop = Join-Path $root 'stop'
